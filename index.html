@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YouTube Thumbnail Creator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fabric.js - Canvas Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Inter:wght@400;700;900&family=Montserrat:wght@700&family=Poppins:wght@600&family=Roboto:wght@700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --dark-bg: #111827;
+            --primary-bg: #1F2937;
+            --secondary-bg: #374151;
+            --accent-blue: #3B82F6;
+            --accent-blue-hover: #2563EB;
+            --text-primary: #F9FAFB;
+            --text-secondary: #9CA3AF;
+        }
+
+        body {
+            background-color: var(--dark-bg);
+            color: var(--text-primary);
+        }
+
+        /* Custom scrollbar for a cleaner look */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--primary-bg);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--secondary-bg);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #4B5563;
+        }
+
+        /* Style for the canvas container to maintain aspect ratio */
+        #canvas-container {
+            width: 100%;
+            max-width: 1280px;
+            aspect-ratio: 16 / 9;
+            margin: auto;
+            border-radius: 0.5rem;
+            overflow: hidden;
+            box-shadow: 0 0 40px rgba(0,0,0,0.7);
+            background: url('data:image/svg+xml;utf8,<svg width="40" height="40" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg"><path d="M20 0 V40 M0 20 H40" stroke="%23374151" stroke-width="1" /></svg>');
+        }
+        
+        /* Responsive canvas container */
+        @media (max-width: 640px) {
+            #canvas-container {
+                max-width: 100%;
+                margin: 0;
+                border-radius: 0.25rem;
+                box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            }
+        }
+        
+        @media (max-width: 480px) {
+            #canvas-container {
+                border-radius: 0;
+                box-shadow: none;
+            }
+        }
+
+        /* UI Element Styling */
+        .tool-btn {
+            position: relative;
+            width: 44px;
+            height: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-color: var(--primary-bg);
+            color: var(--text-secondary);
+            border-radius: 0.75rem;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1px solid var(--secondary-bg);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        
+        /* Responsive tool button sizing */
+        @media (min-width: 640px) {
+            .tool-btn {
+                width: 48px;
+                height: 48px;
+            }
+        }
+        
+        @media (min-width: 768px) {
+            .tool-btn {
+                width: 52px;
+                height: 52px;
+            }
+        }
+        .tool-btn:hover {
+            background-color: var(--accent-blue);
+            color: white;
+            transform: translateY(-2px) scale(1.05);
+            box-shadow: 0 8px 16px rgba(59, 130, 246, 0.2);
+        }
+        .tool-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            background-color: var(--primary-bg);
+            color: var(--text-secondary);
+        }
+
+        .tooltip {
+            position: absolute;
+            background-color: #000;
+            color: white;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            white-space: nowrap;
+            opacity: 0;
+            transition: opacity 0.2s;
+            pointer-events: none;
+            z-index: 50;
+        }
+        .tool-btn:hover .tooltip {
+            opacity: 1;
+        }
+        
+        @media (min-width: 1024px) { /* lg */
+            .tooltip {
+                left: 100%;
+                margin-left: 1rem;
+                top: 50%;
+                transform: translateY(-50%);
+            }
+        }
+         @media (max-width: 1023px) { /* not lg */
+            .tooltip {
+                bottom: 100%;
+                margin-bottom: 0.5rem;
+                left: 50%;
+                transform: translateX(-50%);
+            }
+        }
+
+        .control-label {
+            display: block;
+            font-size: 0.75rem; /* text-xs */
+            font-weight: 600;
+            color: var(--text-secondary);
+            margin-bottom: 0.5rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        
+        /* Responsive typography */
+        @media (max-width: 640px) {
+            .control-label {
+                font-size: 0.7rem;
+                margin-bottom: 0.375rem;
+            }
+        }
+        
+        .control-input, .control-select {
+            width: 100%;
+            background-color: var(--dark-bg);
+            color: var(--text-primary);
+            border-radius: 0.375rem; /* rounded-md */
+            border: 1px solid var(--secondary-bg);
+            padding: 0.5rem 0.75rem;
+            transition: all 0.2s;
+        }
+        .control-input:focus, .control-select:focus {
+            outline: none;
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.5);
+        }
+        
+        .control-btn {
+            background-color: var(--secondary-bg);
+            color: var(--text-primary);
+            font-weight: bold;
+            padding: 0.5rem;
+            border-radius: 0.375rem;
+            transition: background-color 0.2s;
+        }
+        .control-btn:hover {
+             background-color: #4B5563;
+        }
+        
+        #properties-panel {
+            transition: transform 0.3s ease-in-out;
+        }
+        
+        .property-group {
+            padding-bottom: 1rem;
+            margin-bottom: 1rem;
+            border-bottom: 1px solid var(--secondary-bg);
+        }
+        .property-group:last-of-type {
+            border-bottom: none;
+        }
+        
+        /* Mobile-specific improvements */
+        @media (max-width: 1023px) {
+            .property-group {
+                padding-bottom: 0.75rem;
+                margin-bottom: 0.75rem;
+            }
+            
+            .control-input, .control-select {
+                padding: 0.625rem 0.75rem;
+                font-size: 16px; /* Prevents zoom on iOS */
+            }
+            
+            .control-btn {
+                padding: 0.625rem;
+                min-height: 44px; /* Touch-friendly minimum size */
+            }
+            
+            .tool-btn {
+                min-height: 44px;
+                min-width: 44px;
+            }
+        }
+        
+        /* Extra small screens */
+        @media (max-width: 480px) {
+            #app {
+                height: 100vh;
+                height: 100dvh; /* Dynamic viewport height for mobile browsers */
+            }
+            
+            .tool-btn {
+                width: 40px;
+                height: 40px;
+                min-width: 40px;
+                min-height: 40px;
+            }
+            
+            .tool-btn svg {
+                width: 1.25rem;
+                height: 1.25rem;
+            }
+            
+            #properties-panel {
+                padding: 1rem;
+            }
+            
+            .control-input, .control-select {
+                padding: 0.5rem 0.625rem;
+            }
+        }
+        
+        /* Touch improvements */
+        @media (hover: none) and (pointer: coarse) {
+            .tool-btn:hover {
+                transform: none;
+                box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            }
+            
+            .tool-btn:active {
+                transform: scale(0.95);
+                background-color: var(--accent-blue);
+                color: white;
+            }
+        }
+    </style>
+</head>
+<body class="font-[Inter] antialiased">
+
+    <!-- Main Application Wrapper -->
+    <div id="app" class="flex flex-col lg:flex-row h-screen overflow-hidden">
+
+        <!-- Toolbar (Left Sidebar) -->
+        <aside class="w-full lg:w-20 bg-primary-bg p-2 flex lg:flex-col items-center justify-center space-x-2 lg:space-x-0 lg:space-y-4 shadow-lg z-20 border-r border-secondary-bg">
+             <button id="undo-btn" class="tool-btn group" title="Undo" disabled>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 15l-3-3m0 0l3-3m-3 3h8a5 5 0 000-10H9"/></svg>
+                <span class="tooltip">Undo</span>
+            </button>
+             <button id="redo-btn" class="tool-btn group" title="Redo" disabled>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 15l3-3m0 0l-3-3m3 3H8a5 5 0 000 10h3"/></svg>
+                <span class="tooltip">Redo</span>
+            </button>
+            <div class="w-full border-t border-secondary-bg my-2 hidden lg:block"></div>
+            <button id="add-text-btn" class="tool-btn group" title="Add Text">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5h18M9 3v2m6-2v2M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                <span class="tooltip">Text</span>
+            </button>
+            <button class="tool-btn group" title="Upload Image" onclick="document.getElementById('image-upload').click();">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                <span class="tooltip">Image</span>
+            </button>
+            <input type="file" id="image-upload" class="hidden" accept="image/*">
+            <div class="relative group">
+                <button id="add-shape-btn" class="tool-btn" title="Add Shape">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.23.23l7.07,7.07,7.07-7.07,7.07,7.07-7.07,7.07,7.07,7.07-7.07,7.07-7.07-7.07-7.07,7.07L.23,14.3,7.3,7.23.23.16z"/></svg>
+                    <span class="tooltip">Shapes</span>
+                </button>
+                <div id="shape-menu" class="absolute left-full lg:left-full lg:ml-3 lg:top-0 bottom-full lg:bottom-auto mb-2 lg:mb-0 left-1/2 lg:left-full transform lg:transform-none -translate-x-1/2 lg:translate-x-0 bg-primary-bg border border-secondary-bg rounded-lg shadow-xl p-2 hidden flex-col space-y-2 z-30">
+                     <button class="shape-item-btn" data-shape="rect">Rectangle</button>
+                     <button class="shape-item-btn" data-shape="circle">Circle</button>
+                     <button class="shape-item-btn" data-shape="triangle">Triangle</button>
+                </div>
+            </div>
+            <button id="change-bg-btn" class="tool-btn group" title="Background">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z"/></svg>
+                <span class="tooltip">BG</span>
+            </button>
+             <button id="download-btn" class="tool-btn group" style="background-color: var(--accent-blue); color: white;" title="Download">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                <span class="tooltip">Download</span>
+            </button>
+            <button id="properties-toggle" class="tool-btn group lg:hidden" title="Properties">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                <span class="tooltip">Properties</span>
+            </button>
+        </aside>
+
+        <!-- Main Content (Canvas Area) -->
+        <main class="flex-1 bg-dark-bg p-2 sm:p-4 lg:p-8 flex items-center justify-center overflow-auto">
+            <div id="canvas-container">
+                <canvas id="thumbnail-canvas"></canvas>
+            </div>
+        </main>
+        
+        <!-- Properties Panel (Right Sidebar) -->
+        <aside id="properties-panel" class="w-full lg:w-72 bg-primary-bg p-4 shadow-lg overflow-y-auto z-10 hidden border-l border-secondary-bg">
+             <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-text-primary">Properties</h3>
+                <button id="close-properties" class="lg:hidden text-text-secondary hover:text-white">
+                     <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+            </div>
+            <!-- Dynamic properties will be injected here -->
+            <div id="dynamic-properties">
+                <p class="text-text-secondary text-center mt-8 text-sm">Select an object to edit its properties.</p>
+            </div>
+            
+            <!-- General Controls (always visible when an object is selected) -->
+            <div id="general-controls" class="mt-4 pt-4 border-t border-secondary-bg hidden">
+                 <h4 class="control-label">Arrange & Delete</h4>
+                 <div class="grid grid-cols-3 gap-2">
+                     <button id="bring-forward-btn" class="control-btn" title="Bring Forward">
+                         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mx-auto" viewBox="0 0 20 20" fill="currentColor"><path d="M10.707 3.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L10 5.414l6.293 6.293a1 1 0 001.414-1.414l-7-7z" /></svg>
+                     </button>
+                      <button id="send-backward-btn" class="control-btn" title="Send Backward">
+                         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mx-auto" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                     </button>
+                      <button id="delete-btn" class="control-btn bg-red-600/20 text-red-400 hover:bg-red-600/40" title="Delete Object">
+                         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mx-auto" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" /></svg>
+                     </button>
+                 </div>
+            </div>
+        </aside>
+
+    </div>
+
+    <!-- Background Color Picker Modal -->
+    <div id="bg-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center hidden z-30 p-4 backdrop-blur-sm">
+        <div class="bg-primary-bg rounded-lg shadow-xl p-4 sm:p-6 w-full max-w-sm border border-secondary-bg">
+            <div class="flex border-b border-secondary-bg mb-4">
+                <button id="bg-solid-tab" class="bg-tab flex-1 py-2 text-sm font-bold border-b-2 border-accent-blue text-white">Solid</button>
+                <button id="bg-gradient-tab" class="bg-tab flex-1 py-2 text-sm font-bold border-b-2 border-transparent text-text-secondary">Gradient</button>
+            </div>
+            
+            <div id="solid-bg-content">
+                <label for="bg-color-picker" class="control-label">Color</label>
+                <input type="color" id="bg-color-picker" class="w-full h-10 p-1 bg-secondary-bg rounded-md cursor-pointer" value="#111827">
+            </div>
+            
+            <div id="gradient-bg-content" class="hidden space-y-4">
+                <div>
+                     <label class="control-label">Colors</label>
+                     <div class="flex items-center gap-4">
+                        <input type="color" id="gradient-color-1" class="w-full h-10 p-1 bg-secondary-bg rounded-md cursor-pointer" value="#3B82F6">
+                        <input type="color" id="gradient-color-2" class="w-full h-10 p-1 bg-secondary-bg rounded-md cursor-pointer" value="#8B5CF6">
+                     </div>
+                </div>
+            </div>
+            
+            <div class="mt-4">
+                <label class="control-label">Upload Image</label>
+                <input type="file" id="bg-image-upload" class="w-full text-sm text-text-secondary file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-accent-blue file:text-white hover:file:bg-accent-blue-hover cursor-pointer">
+            </div>
+             <button id="close-bg-modal" class="mt-6 w-full bg-secondary-bg hover:bg-gray-600 text-white font-bold py-2 px-4 rounded-md transition-colors">Done</button>
+        </div>
+    </div>
+    <style>.shape-item-btn { width: 100%; text-align:left; padding: 8px 12px; border-radius: 6px; font-size: 14px; color: var(--text-primary); } .shape-item-btn:hover { background-color: var(--accent-blue); }</style>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const canvasContainer = document.getElementById('canvas-container');
+            const canvasEl = document.getElementById('thumbnail-canvas');
+            const propertiesPanel = document.getElementById('properties-panel');
+            const dynamicProperties = document.getElementById('dynamic-properties');
+            const generalControls = document.getElementById('general-controls');
+            let history = [];
+            let redoStack = [];
+            let isProcessing = false;
+
+            // --- Canvas Initialization ---
+            const canvas = new fabric.Canvas(canvasEl, {
+                width: 1280,
+                height: 720,
+                backgroundColor: '#111827',
+                preserveObjectStacking: true
+            });
+            
+            function resizeCanvas() {
+                const containerWidth = canvasContainer.clientWidth;
+                const containerHeight = canvasContainer.clientHeight;
+                const canvasAspectRatio = 16 / 9;
+                const containerAspectRatio = containerWidth / containerHeight;
+                
+                let newWidth, newHeight, scale;
+                
+                if (containerAspectRatio > canvasAspectRatio) {
+                    // Container is wider than canvas aspect ratio
+                    newHeight = containerHeight;
+                    newWidth = containerHeight * canvasAspectRatio;
+                } else {
+                    // Container is taller than canvas aspect ratio
+                    newWidth = containerWidth;
+                    newHeight = containerWidth / canvasAspectRatio;
+                }
+                
+                scale = newWidth / 1280; // Original canvas width
+                
+                canvas.setDimensions({
+                    width: newWidth,
+                    height: newHeight
+                });
+                canvas.setZoom(scale);
+                canvas.renderAll();
+            }
+            
+            window.addEventListener('resize', resizeCanvas);
+            resizeCanvas();
+            
+            // --- History (Undo/Redo) ---
+            const undoBtn = document.getElementById('undo-btn');
+            const redoBtn = document.getElementById('redo-btn');
+
+            function saveState() {
+                if (isProcessing) return;
+                redoStack = [];
+                history.push(JSON.stringify(canvas));
+                updateHistoryButtons();
+            }
+
+            function updateHistoryButtons() {
+                undoBtn.disabled = history.length <= 1;
+                redoBtn.disabled = redoStack.length === 0;
+            }
+            
+            function replay(playStack, saveStack) {
+                isProcessing = true;
+                const state = playStack.pop();
+                if (state) {
+                    saveStack.push(JSON.stringify(canvas));
+                    canvas.loadFromJSON(state, () => {
+                        canvas.renderAll();
+                        isProcessing = false;
+                        updateHistoryButtons();
+                    });
+                } else {
+                    isProcessing = false;
+                }
+            }
+
+            undoBtn.addEventListener('click', () => replay(history, redoStack));
+            redoBtn.addEventListener('click', () => replay(redoStack, history));
+
+            canvas.on('object:added', saveState);
+            canvas.on('object:removed', saveState);
+            canvas.on('object:modified', saveState);
+            saveState(); // Initial state
+
+
+            // --- Toolbar Actions ---
+            document.getElementById('add-text-btn').addEventListener('click', () => {
+                const text = new fabric.Textbox('Awesome Text', {
+                    left: 50, top: 50, width: 500, fontSize: 100, fill: '#ffffff', fontFamily: 'Anton', textAlign: 'center',
+                    shadow: new fabric.Shadow({ color: 'rgba(0,0,0,0.8)', blur: 10, offsetX: 5, offsetY: 5 })
+                });
+                canvas.add(text).setActiveObject(text);
+            });
+
+            document.getElementById('image-upload').addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (f) => {
+                    fabric.Image.fromURL(f.target.result, (img) => {
+                        img.scaleToWidth(canvas.width / 2);
+                        canvas.add(img).centerObject(img).setActiveObject(img);
+                    });
+                };
+                reader.readAsDataURL(file);
+                e.target.value = '';
+            });
+
+            const shapeMenu = document.getElementById('shape-menu');
+            document.getElementById('add-shape-btn').addEventListener('click', (e) => {
+                 e.stopPropagation();
+                 shapeMenu.classList.toggle('hidden');
+            });
+            document.addEventListener('click', () => shapeMenu.classList.add('hidden'));
+            
+            document.querySelectorAll('.shape-item-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const shapeType = btn.dataset.shape;
+                    let shape;
+                    if (shapeType === 'rect') {
+                        shape = new fabric.Rect({ width: 250, height: 200, fill: '#3B82F6' });
+                    } else if (shapeType === 'circle') {
+                        shape = new fabric.Circle({ radius: 100, fill: '#3B82F6' });
+                    } else if (shapeType === 'triangle') {
+                        shape = new fabric.Triangle({ width: 200, height: 200, fill: '#3B82F6' });
+                    }
+                    canvas.add(shape).centerObject(shape).setActiveObject(shape);
+                });
+            });
+            
+            
+            // --- Background Controls ---
+            const bgModal = document.getElementById('bg-modal');
+            const solidTab = document.getElementById('bg-solid-tab');
+            const gradientTab = document.getElementById('bg-gradient-tab');
+            const solidContent = document.getElementById('solid-bg-content');
+            const gradientContent = document.getElementById('gradient-bg-content');
+
+            document.getElementById('change-bg-btn').addEventListener('click', () => bgModal.classList.remove('hidden'));
+            document.getElementById('close-bg-modal').addEventListener('click', () => bgModal.classList.add('hidden'));
+
+            solidTab.addEventListener('click', () => {
+                solidTab.classList.add('border-accent-blue', 'text-white');
+                solidTab.classList.remove('border-transparent', 'text-text-secondary');
+                gradientTab.classList.add('border-transparent', 'text-text-secondary');
+                gradientTab.classList.remove('border-accent-blue', 'text-white');
+                solidContent.classList.remove('hidden');
+                gradientContent.classList.add('hidden');
+            });
+
+            gradientTab.addEventListener('click', () => {
+                gradientTab.classList.add('border-accent-blue', 'text-white');
+                gradientTab.classList.remove('border-transparent', 'text-text-secondary');
+                solidTab.classList.add('border-transparent', 'text-text-secondary');
+                solidTab.classList.remove('border-accent-blue', 'text-white');
+                gradientContent.classList.remove('hidden');
+                solidContent.classList.add('hidden');
+            });
+
+            document.getElementById('bg-color-picker').addEventListener('input', (e) => {
+                canvas.setBackgroundColor(e.target.value, canvas.renderAll.bind(canvas));
+                canvas.backgroundImage = null;
+                saveState();
+            });
+
+            const applyGradient = () => {
+                 const color1 = document.getElementById('gradient-color-1').value;
+                 const color2 = document.getElementById('gradient-color-2').value;
+                 canvas.setBackgroundColor({
+                    type: 'linear',
+                    x1: 0, y1: 0, x2: 0, y2: canvas.height,
+                    colorStops: { 0: color1, 1: color2 }
+                 }, canvas.renderAll.bind(canvas));
+                 canvas.backgroundImage = null;
+                 saveState();
+            };
+            document.getElementById('gradient-color-1').addEventListener('input', applyGradient);
+            document.getElementById('gradient-color-2').addEventListener('input', applyGradient);
+            
+            document.getElementById('bg-image-upload').addEventListener('change', (e) => {
+                 const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (f) => {
+                    fabric.Image.fromURL(f.target.result, (img) => {
+                        canvas.setBackgroundImage(img, canvas.renderAll.bind(canvas), {
+                           scaleX: canvas.width / img.width,
+                           scaleY: canvas.height / img.height
+                        });
+                        saveState();
+                    });
+                };
+                reader.readAsDataURL(file);
+                e.target.value = '';
+                bgModal.classList.add('hidden');
+            });
+
+
+            // --- Properties Panel Logic ---
+            const updatePropertiesPanel = (obj) => {
+                if (!obj) {
+                    closePropertiesPanel();
+                    return;
+                }
+                propertiesPanel.classList.remove('hidden');
+                generalControls.classList.remove('hidden');
+
+                // Handle multi-selection (groups)
+                if (obj.type === 'activeSelection') {
+                    dynamicProperties.innerHTML = `
+                        <div class="p-4 text-center">
+                            <p class="font-bold text-lg">${obj.size()} objects selected</p>
+                            <p class="text-text-secondary text-sm mt-2">Multi-object editing is not supported. You can still arrange or delete the group.</p>
+                        </div>`;
+                    return; // Exit before trying to render property controls
+                }
+
+                const getSafeColor = (color) => (typeof color === 'string' ? color : '#000000');
+                const fillColor = getSafeColor(obj.fill);
+                const shadowColor = getSafeColor(obj.shadow ? obj.shadow.color : '#000000');
+                const strokeColor = getSafeColor(obj.stroke);
+                
+                let commonControls = `
+                    <div class="property-group">
+                         <label class="control-label">Color & Opacity</label>
+                         <div class="grid grid-cols-2 gap-4">
+                             <div>
+                                <label for="fill-color" class="control-label text-xs">Fill</label>
+                                <input type="color" id="fill-color" class="w-full h-10 p-1 bg-secondary-bg rounded-md cursor-pointer" value="${fillColor}">
+                             </div>
+                             <div>
+                                 <label for="opacity-slider" class="control-label text-xs">Opacity</label>
+                                <input type="range" id="opacity-slider" min="0" max="1" step="0.01" value="${obj.opacity}" class="w-full mt-2">
+                             </div>
+                         </div>
+                    </div>
+                    <div class="property-group">
+                        <label class="control-label">Shadow</label>
+                        <div class="space-y-3">
+                             <div class="grid grid-cols-2 gap-4">
+                                <div><label for="shadow-color" class="control-label text-xs">Color</label><input type="color" id="shadow-color" class="w-full h-10 p-1 bg-secondary-bg rounded-md cursor-pointer" value="${shadowColor}"></div>
+                                <div><label for="shadow-blur" class="control-label text-xs">Blur</label><input type="range" id="shadow-blur" min="0" max="50" step="1" value="${obj.shadow ? obj.shadow.blur : 0}" class="w-full mt-2"></div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div><label for="shadow-offset-x" class="control-label text-xs">Offset X</label><input type="range" id="shadow-offset-x" min="-50" max="50" step="1" value="${obj.shadow ? obj.shadow.offsetX : 0}" class="w-full"></div>
+                                 <div><label for="shadow-offset-y" class="control-label text-xs">Offset Y</label><input type="range" id="shadow-offset-y" min="-50" max="50" step="1" value="${obj.shadow ? obj.shadow.offsetY : 0}" class="w-full"></div>
+                            </div>
+                        </div>
+                    </div>`;
+
+                if (obj.type === 'textbox') {
+                    dynamicProperties.innerHTML = `
+                        <div class="property-group"><label for="text-content" class="control-label">Text</label><textarea id="text-content" class="control-input" rows="3">${obj.text}</textarea></div>
+                        <div class="property-group"><label class="control-label">Typography</label><div class="space-y-3"><select id="font-family" class="control-select"><option>Anton</option><option>Bebas Neue</option><option>Inter</option><option>Montserrat</option><option>Poppins</option><option>Roboto</option></select><input type="number" id="font-size" class="control-input" value="${obj.fontSize}" placeholder="Size"><div class="grid grid-cols-3 gap-2"><button id="font-bold" class="control-btn ${obj.fontWeight === 'bold' ? 'bg-accent-blue' : ''}">B</button><button id="font-italic" class="control-btn ${obj.fontStyle === 'italic' ? 'bg-accent-blue' : ''}">I</button><button id="font-underline" class="control-btn ${obj.underline ? 'bg-accent-blue' : ''}">U</button></div></div></div>
+                         <div class="property-group"><label class="control-label">Stroke</label><div class="grid grid-cols-2 gap-4"><div><label for="stroke-color" class="control-label text-xs">Color</label><input type="color" id="stroke-color" class="w-full h-10 p-1 bg-secondary-bg rounded-md cursor-pointer" value="${strokeColor}"></div><div><label for="stroke-width" class="control-label text-xs">Width</label><input type="number" id="stroke-width" class="control-input" value="${obj.strokeWidth || 0}" min="0"></div></div></div>
+                        ${commonControls}`;
+                    document.getElementById('font-family').value = obj.fontFamily;
+                } else if (obj.type === 'image') {
+                    const filters = obj.filters || [];
+                    const brightness = filters.find(f => f.type === 'Brightness');
+                    const contrast = filters.find(f => f.type === 'Contrast');
+                    const grayscale = filters.some(f => f.type === 'Grayscale');
+                    const sepia = filters.some(f => f.type === 'Sepia');
+
+                    dynamicProperties.innerHTML = `${commonControls}
+                        <div class="property-group">
+                            <label class="control-label">Filters</label>
+                            <div class="space-y-4">
+                                <div><label for="filter-brightness" class="control-label text-xs">Brightness</label><input type="range" id="filter-brightness" min="-1" max="1" step="0.01" value="${brightness ? brightness.brightness : 0}" class="w-full"></div>
+                                <div><label for="filter-contrast" class="control-label text-xs">Contrast</label><input type="range" id="filter-contrast" min="-1" max="1" step="0.01" value="${contrast ? contrast.contrast : 0}" class="w-full"></div>
+                                <div class="flex items-center gap-4">
+                                    <div class="flex items-center"><input id="filter-grayscale" type="checkbox" class="h-4 w-4 rounded" ${grayscale ? 'checked' : ''}><label for="filter-grayscale" class="ml-2 text-sm">Grayscale</label></div>
+                                    <div class="flex items-center"><input id="filter-sepia" type="checkbox" class="h-4 w-4 rounded" ${sepia ? 'checked' : ''}><label for="filter-sepia" class="ml-2 text-sm">Sepia</label></div>
+                                </div>
+                            </div>
+                        </div>`;
+                } else {
+                    dynamicProperties.innerHTML = commonControls;
+                }
+                addPropertyListeners(obj);
+            };
+            
+            const closePropertiesPanel = () => {
+                propertiesPanel.classList.add('hidden');
+                generalControls.classList.add('hidden');
+                dynamicProperties.innerHTML = `<p class="text-text-secondary text-center mt-8 text-sm">Select an object to edit its properties.</p>`;
+            };
+            
+            document.getElementById('close-properties').addEventListener('click', () => {
+                canvas.discardActiveObject().renderAll();
+            });
+            
+            // Mobile properties toggle
+            document.getElementById('properties-toggle').addEventListener('click', () => {
+                propertiesPanel.classList.toggle('hidden');
+            });
+
+            // --- Canvas Event Listeners ---
+            canvas.on('selection:created', () => updatePropertiesPanel(canvas.getActiveObject()));
+            canvas.on('selection:updated', () => updatePropertiesPanel(canvas.getActiveObject()));
+            canvas.on('selection:cleared', () => closePropertiesPanel());
+
+            function debounce(func, wait) {
+                let timeout;
+                return function executedFunction(...args) {
+                    const later = () => {
+                        clearTimeout(timeout);
+                        func(...args);
+                    };
+                    clearTimeout(timeout);
+                    timeout = setTimeout(later, wait);
+                };
+            }
+
+            function addPropertyListeners(obj) {
+                const update = (prop, value) => {
+                    obj.set(prop, value);
+                    canvas.renderAll();
+                };
+
+                const debounceSave = debounce(saveState, 500);
+                const updateAndSave = (prop, value) => {
+                    update(prop, value);
+                    debounceSave();
+                };
+
+                const updateShadow = (prop, value) => {
+                    if (!obj.shadow) { obj.shadow = new fabric.Shadow({ color: '#000', blur: 0, offsetX: 0, offsetY: 0 }); }
+                    obj.shadow[prop] = value;
+                    canvas.renderAll();
+                };
+                
+                document.getElementById('fill-color')?.addEventListener('input', e => updateAndSave('fill', e.target.value));
+                document.getElementById('opacity-slider')?.addEventListener('input', e => updateAndSave('opacity', parseFloat(e.target.value)));
+                
+                document.getElementById('shadow-color')?.addEventListener('input', e => { updateShadow('color', e.target.value); debounceSave(); });
+                document.getElementById('shadow-blur')?.addEventListener('input', e => { updateShadow('blur', parseInt(e.target.value, 10)); debounceSave(); });
+                document.getElementById('shadow-offset-x')?.addEventListener('input', e => { updateShadow('offsetX', parseInt(e.target.value, 10)); debounceSave(); });
+                document.getElementById('shadow-offset-y')?.addEventListener('input', e => { updateShadow('offsetY', parseInt(e.target.value, 10)); debounceSave(); });
+
+                if (obj.type === 'textbox') {
+                    document.getElementById('text-content')?.addEventListener('input', e => updateAndSave('text', e.target.value));
+                    document.getElementById('font-family')?.addEventListener('input', e => updateAndSave('fontFamily', e.target.value));
+                    document.getElementById('font-size')?.addEventListener('input', e => updateAndSave('fontSize', parseInt(e.target.value, 10)));
+                    document.getElementById('font-bold')?.addEventListener('click', e => { updateAndSave('fontWeight', obj.fontWeight === 'bold' ? 'normal' : 'bold'); e.target.classList.toggle('bg-accent-blue'); });
+                    document.getElementById('font-italic')?.addEventListener('click', e => { updateAndSave('fontStyle', obj.fontStyle === 'italic' ? 'normal' : 'italic'); e.target.classList.toggle('bg-accent-blue'); });
+                    document.getElementById('font-underline')?.addEventListener('click', e => { updateAndSave('underline', !obj.underline); e.target.classList.toggle('bg-accent-blue'); });
+                    document.getElementById('stroke-color')?.addEventListener('input', e => updateAndSave('stroke', e.target.value));
+                    document.getElementById('stroke-width')?.addEventListener('input', e => updateAndSave('strokeWidth', parseInt(e.target.value, 10)));
+                } else if (obj.type === 'image') {
+                    const applyFilters = () => {
+                        obj.filters = [];
+                        const brightness = parseFloat(document.getElementById('filter-brightness').value);
+                        if (brightness !== 0) obj.filters.push(new fabric.Image.filters.Brightness({ brightness }));
+                        
+                        const contrast = parseFloat(document.getElementById('filter-contrast').value);
+                        if (contrast !== 0) obj.filters.push(new fabric.Image.filters.Contrast({ contrast }));
+
+                        if (document.getElementById('filter-grayscale').checked) obj.filters.push(new fabric.Image.filters.Grayscale());
+                        if (document.getElementById('filter-sepia').checked) obj.filters.push(new fabric.Image.filters.Sepia());
+
+                        obj.applyFilters();
+                        canvas.renderAll();
+                        debounceSave();
+                    };
+                    document.getElementById('filter-brightness')?.addEventListener('input', applyFilters);
+                    document.getElementById('filter-contrast')?.addEventListener('input', applyFilters);
+                    document.getElementById('filter-grayscale')?.addEventListener('change', applyFilters);
+                    document.getElementById('filter-sepia')?.addEventListener('change', applyFilters);
+                }
+            }
+
+
+            // --- General Controls (Arrange, Delete) ---
+            document.getElementById('bring-forward-btn').addEventListener('click', () => { canvas.getActiveObject() && canvas.bringForward(canvas.getActiveObject()); saveState(); });
+            document.getElementById('send-backward-btn').addEventListener('click', () => { canvas.getActiveObject() && canvas.sendBackwards(canvas.getActiveObject()); saveState(); });
+            document.getElementById('delete-btn').addEventListener('click', () => { canvas.getActiveObject() && canvas.remove(canvas.getActiveObject()); });
+            
+            
+            // --- Download ---
+            document.getElementById('download-btn').addEventListener('click', () => {
+                const activeObject = canvas.getActiveObject();
+                if(activeObject) { canvas.discardActiveObject(); canvas.renderAll(); }
+
+                canvas.setZoom(1);
+                canvas.setDimensions({ width: 1280, height: 720 });
+                canvas.renderAll();
+
+                const dataURL = canvas.toDataURL({ format: 'png', quality: 1, multiplier: 1 });
+                
+                const link = document.createElement('a');
+                link.download = 'youtube-thumbnail.png';
+                link.href = dataURL;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                
+                resizeCanvas();
+                if(activeObject) { canvas.setActiveObject(activeObject); canvas.renderAll(); }
+            });
+            
+        });
+    </script>
+</body>
+</html>
+
