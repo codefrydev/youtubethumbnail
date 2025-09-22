@@ -365,6 +365,67 @@
 
     </div>
 
+    <!-- Download Resolution Modal -->
+    <div id="download-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center hidden z-30 p-4 backdrop-blur-sm">
+        <div class="bg-primary-bg rounded-lg shadow-xl p-4 sm:p-6 w-full max-w-md border border-secondary-bg">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-text-primary">Download Thumbnail</h3>
+                <button id="close-download-modal" class="text-text-secondary hover:text-white">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+            </div>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="control-label">Resolution</label>
+                    <select id="download-resolution" class="control-select">
+                        <option value="1280x720">1280x720 (HD - Recommended)</option>
+                        <option value="1920x1080">1920x1080 (Full HD)</option>
+                        <option value="2560x1440">2560x1440 (2K)</option>
+                        <option value="3840x2160">3840x2160 (4K)</option>
+                        <option value="custom">Custom Resolution</option>
+                    </select>
+                </div>
+                
+                <div id="custom-resolution" class="hidden space-y-3">
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="custom-width" class="control-label text-xs">Width</label>
+                            <input type="number" id="custom-width" class="control-input" value="1280" min="100" max="8000">
+                        </div>
+                        <div>
+                            <label for="custom-height" class="control-label text-xs">Height</label>
+                            <input type="number" id="custom-height" class="control-input" value="720" min="100" max="8000">
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <input type="checkbox" id="maintain-aspect" class="h-4 w-4 rounded" checked>
+                        <label for="maintain-aspect" class="text-sm text-text-secondary">Maintain 16:9 aspect ratio</label>
+                    </div>
+                </div>
+                
+                <div>
+                    <label class="control-label">Quality</label>
+                    <select id="download-quality" class="control-select">
+                        <option value="1">High (100%)</option>
+                        <option value="0.9">Good (90%)</option>
+                        <option value="0.8">Medium (80%)</option>
+                        <option value="0.7">Low (70%)</option>
+                    </select>
+                </div>
+                
+                <div class="flex gap-3">
+                    <button id="download-cancel" class="flex-1 bg-secondary-bg hover:bg-gray-600 text-white font-bold py-2 px-4 rounded-md transition-colors">
+                        Cancel
+                    </button>
+                    <button id="download-confirm" class="flex-1 bg-accent-blue hover:bg-accent-blue-hover text-white font-bold py-2 px-4 rounded-md transition-colors">
+                        Download
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Background Color Picker Modal -->
     <div id="bg-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center hidden z-30 p-4 backdrop-blur-sm">
         <div class="bg-primary-bg rounded-lg shadow-xl p-4 sm:p-6 w-full max-w-sm border border-secondary-bg">
@@ -781,26 +842,106 @@
             document.getElementById('delete-btn').addEventListener('click', () => { canvas.getActiveObject() && canvas.remove(canvas.getActiveObject()); });
             
             
-            // --- Download ---
+            // --- Download Modal ---
+            const downloadModal = document.getElementById('download-modal');
+            const downloadResolution = document.getElementById('download-resolution');
+            const customResolution = document.getElementById('custom-resolution');
+            const customWidth = document.getElementById('custom-width');
+            const customHeight = document.getElementById('custom-height');
+            const maintainAspect = document.getElementById('maintain-aspect');
+            const downloadQuality = document.getElementById('download-quality');
+
+            // Show download modal when download button is clicked
             document.getElementById('download-btn').addEventListener('click', () => {
+                downloadModal.classList.remove('hidden');
+            });
+
+            // Close download modal
+            document.getElementById('close-download-modal').addEventListener('click', () => {
+                downloadModal.classList.add('hidden');
+            });
+            document.getElementById('download-cancel').addEventListener('click', () => {
+                downloadModal.classList.add('hidden');
+            });
+
+            // Toggle custom resolution fields
+            downloadResolution.addEventListener('change', () => {
+                if (downloadResolution.value === 'custom') {
+                    customResolution.classList.remove('hidden');
+                } else {
+                    customResolution.classList.add('hidden');
+                }
+            });
+
+            // Maintain aspect ratio functionality
+            function updateAspectRatio() {
+                if (maintainAspect.checked) {
+                    const aspectRatio = 16 / 9;
+                    customHeight.value = Math.round(customWidth.value / aspectRatio);
+                }
+            }
+
+            customWidth.addEventListener('input', updateAspectRatio);
+            maintainAspect.addEventListener('change', () => {
+                if (maintainAspect.checked) {
+                    updateAspectRatio();
+                }
+            });
+
+            // Handle download confirmation
+            document.getElementById('download-confirm').addEventListener('click', () => {
                 const activeObject = canvas.getActiveObject();
                 if(activeObject) { canvas.discardActiveObject(); canvas.renderAll(); }
 
+                // Get resolution
+                let width, height;
+                if (downloadResolution.value === 'custom') {
+                    width = parseInt(customWidth.value);
+                    height = parseInt(customHeight.value);
+                } else {
+                    [width, height] = downloadResolution.value.split('x').map(Number);
+                }
+
+                // Get quality
+                const quality = parseFloat(downloadQuality.value);
+
+                // Store original canvas state
+                const originalZoom = canvas.getZoom();
+                const originalWidth = canvas.getWidth();
+                const originalHeight = canvas.getHeight();
+
+                // Set new dimensions
                 canvas.setZoom(1);
-                canvas.setDimensions({ width: 1280, height: 720 });
+                canvas.setDimensions({ width: width, height: height });
                 canvas.renderAll();
 
-                const dataURL = canvas.toDataURL({ format: 'png', quality: 1, multiplier: 1 });
+                // Generate download
+                const dataURL = canvas.toDataURL({ 
+                    format: 'png', 
+                    quality: quality, 
+                    multiplier: 1 
+                });
                 
                 const link = document.createElement('a');
-                link.download = 'youtube-thumbnail.png';
+                link.download = `youtube-thumbnail-${width}x${height}.png`;
                 link.href = dataURL;
                 document.body.appendChild(link);
                 link.click();
                 document.body.removeChild(link);
                 
-                resizeCanvas();
-                if(activeObject) { canvas.setActiveObject(activeObject); canvas.renderAll(); }
+                // Restore original canvas state
+                canvas.setZoom(originalZoom);
+                canvas.setDimensions({ width: originalWidth, height: originalHeight });
+                canvas.renderAll();
+                
+                // Restore active object if there was one
+                if(activeObject) { 
+                    canvas.setActiveObject(activeObject); 
+                    canvas.renderAll(); 
+                }
+
+                // Close modal
+                downloadModal.classList.add('hidden');
             });
             
         });
